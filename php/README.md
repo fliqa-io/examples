@@ -20,29 +20,31 @@ require_once __DIR__ . '/webhook-utils.php';
 public function webhook_listener()
 {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            $rawData = file_get_contents('php://input');
-            $data = json_decode($rawData, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new InvalidArgumentException('Missing signature.');
-            }
-               
-            $headers = getallheaders();
-
-            if (!isset($headers[self::X_SIGNATURE_HEADER]))
-                $this->err('Missing X-Fliqa-Signature');
-
-
-            $isValid = WebHookUtils::checkSignature($headers[self::X_SIGNATURE_HEADER],
-                $this->webhook_secret,
-                $this->webhook_secret_old,
-                $this->get_webhook_url(),
-                $rawData);
-                
-            if (!$isValid) {
-                throw new InvalidArgumentException('Invalid Fliqa signature - stop processing!');
-            }
+        $this->err('Only POST is allowed');
+        return;
     }
-... 
+
+    $headers = getallheaders();
+    if (empty($headers[self::X_SIGNATURE_HEADER])) {
+        $this->err('Missing X-Fliqa-Signature');
+        return;
+    }
+
+    // verify the RAW body, before decoding it
+    $rawData = file_get_contents('php://input');
+
+    $isValid = WebHookUtils::checkSignature($headers[self::X_SIGNATURE_HEADER],
+        $this->webhook_secret,      // current secret
+        $this->webhook_secret_old,  // optional previous secret (null if none)
+        $this->get_webhook_url(),
+        $rawData);
+
+    if (!$isValid) {
+        $this->err('Invalid Fliqa signature - stop processing!');
+        return;
+    }
+
+    $data = json_decode($rawData, true);
+    ...
 }
 ```

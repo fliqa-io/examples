@@ -2,7 +2,7 @@ package io.fliqa.example.webhook;
 
 import javax.crypto.*;
 import javax.crypto.spec.*;
-import java.math.*;
+import java.nio.charset.*;
 import java.security.*;
 import java.util.*;
 
@@ -46,17 +46,30 @@ public class WebHookUtils {
 
         Long time = getSignatureTime(timeAndVerification);
 
-        String oldVerification = null;
-        String oldCompare = null;
-        if (timeAndVerification.length == 3) { // there is the old signature present (double check)
-            oldVerification = getOldSignatureVerification(timeAndVerification);
-            oldCompare = sign(oldSecret, time.toString(), hookUrl, body);
+        // Signatures sent by Fliqa: v always, v0 only within 24h after a secret change
+        List<String> verifications = new ArrayList<>();
+        verifications.add(getSignatureVerification(timeAndVerification));
+        if (timeAndVerification.length == 3) {
+            verifications.add(getOldSignatureVerification(timeAndVerification));
         }
 
-        String verification = getSignatureVerification(timeAndVerification);
-        String compare = sign(secret, time.toString(), hookUrl, body);
+        // The secret might not be updated on our side yet, while Fliqa already uses the new one (or vice versa),
+        // so accept if any of our (non-empty) secrets produces any of the provided signatures
+        for (String candidate : Arrays.asList(secret, oldSecret)) {
+            if (candidate == null || candidate.isEmpty()) {
+                continue; // never sign with an empty secret (anyone could compute that HMAC)
+            }
 
-        return verification.equals(compare) || (oldVerification != null && oldVerification.equals(oldCompare));
+            byte[] expected = sign(candidate, time.toString(), hookUrl, body).getBytes(StandardCharsets.UTF_8);
+            for (String verification : verifications) {
+                if (!verification.isEmpty() &&
+                    MessageDigest.isEqual(expected, verification.toLowerCase().getBytes(StandardCharsets.UTF_8))) { // constant time compare
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -73,11 +86,10 @@ public class WebHookUtils {
 
         try {
             Mac mac = Mac.getInstance(DIGEST);
-            mac.init(new SecretKeySpec(secret.getBytes(), DIGEST));
-            return toHexString(mac.doFinal(input.getBytes()));
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), DIGEST));
+            return toHexString(mac.doFinal(input.getBytes(StandardCharsets.UTF_8)));
         } catch (InvalidKeyException | NoSuchAlgorithmException e) {
-            // Failed to create SHA signature!
-            return "";
+            throw new IllegalStateException("Failed to create SHA signature!", e);
         }
     }
 
@@ -88,7 +100,11 @@ public class WebHookUtils {
      * @return hex representation of byte array
      */
     public static String toHexString(byte[] content) {
-        return String.format("%x", new BigInteger(1, content));
+        StringBuilder hex = new StringBuilder(content.length * 2);
+        for (byte b : content) {
+            hex.append(String.format("%02x", b)); // keep leading zeros (64 chars for SHA-256)
+        }
+        return hex.toString();
     }
 
     /**
