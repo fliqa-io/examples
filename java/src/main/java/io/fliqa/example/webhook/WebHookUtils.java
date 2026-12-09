@@ -4,6 +4,7 @@ import javax.crypto.*;
 import javax.crypto.spec.*;
 import java.nio.charset.*;
 import java.security.*;
+import java.time.*;
 import java.util.*;
 
 /**
@@ -14,6 +15,9 @@ import java.util.*;
  *     t={time-in-epoch-seconds},v={hashHexEncoded}
  * alternately header can hold old and new verification if secret was changed within 24h in format:
  *     t={time-in-epoch-seconds},v={hashHexEncoded},v0={oldHashHexEncoded}
+ *
+ * Use {@link #checkSignature(String, String, String, String, String, Duration)} in production:
+ * it also rejects requests with an old timestamp, so a captured request can't be replayed.
  */
 public class WebHookUtils {
 
@@ -27,7 +31,39 @@ public class WebHookUtils {
     private static final String OLD_VERIFICATION = "v0=";
 
     /**
-     * Checks provided signature against know data
+     * Recommended maximum difference between the signature time and the current time
+     */
+    public static final Duration DEFAULT_MAX_AGE = Duration.ofMinutes(5);
+
+    /**
+     * Checks provided signature against know data and rejects signatures older (or newer) than given max age
+     *
+     * @param signature provided as is (X-Fliqa-Signature header value)
+     * @param secret    internal WebHook secret
+     * @param oldSecret internal WebHook old-secret (if secret has been altered), can be null
+     * @param hookUrl   called hook-url (your hook URL endpoint, exactly as called by Fliqa)
+     * @param body      posted JSON body (raw, as received)
+     * @param maxAge    max allowed difference between signature time and now, i.e. {@link #DEFAULT_MAX_AGE}
+     * @return true if signature is valid and not too old, false otherwise
+     */
+    public static boolean checkSignature(String signature, String secret, String oldSecret, String hookUrl, String body, Duration maxAge) {
+        return checkSignature(signature, secret, oldSecret, hookUrl, body, maxAge, Instant.now());
+    }
+
+    static boolean checkSignature(String signature, String secret, String oldSecret, String hookUrl, String body, Duration maxAge, Instant now) {
+        Objects.requireNonNull(maxAge, "Missing max age!");
+        Objects.requireNonNull(signature, "Missing signature!");
+
+        long time = getSignatureTime(signature.split(","));
+        if (Math.abs(now.getEpochSecond() - time) > maxAge.getSeconds()) {
+            return false; // too old (or from the future): possible replay
+        }
+
+        return checkSignature(signature, secret, oldSecret, hookUrl, body);
+    }
+
+    /**
+     * Checks provided signature against know data (without checking the signature time)
      *
      * @param signature provided as is (X-Fliqa-Signature header value)
      * @param secret    internal WebHook secret
@@ -37,6 +73,7 @@ public class WebHookUtils {
      * @return true if signature is valid, false otherwise
      */
     public static boolean checkSignature(String signature, String secret, String oldSecret, String hookUrl, String body) {
+        Objects.requireNonNull(signature, "Missing signature!");
 
         // Split signature to t={time} v={verification} and v0={old_verification}
         String[] timeAndVerification = signature.split(",");

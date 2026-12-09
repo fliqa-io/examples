@@ -88,4 +88,35 @@ class WebHookUtilsTest {
     public void hexKeepsLeadingZeros() {
         assertEquals("000fff", WebHookUtils.toHexString(new byte[]{0, 15, (byte) 255}));
     }
+
+    @Test
+    public void documentationExample() {
+        // https://documentation.fliqa.io/api/settings/webhook-signature-verification#check-your-implementation
+        String body = "{\"paymentId\":\"00000000000000000000000000000000\",\"status\":\"successful\",\"created\":\"2023-10-25T08:59:27.327069Z\",\"modified\":\"2023-10-25T09:00:57.327093Z\",\"paymentData\":null,\"providerId\":\"hooked-bank\",\"name\":\"Test webhook call\",\"description\":\"Manual webhook trigger\",\"pointOfSaleId\":\"fb6e0508e9714066b45ea598acfe2df4\",\"sourceIban\":\"SI56010000000100090\",\"sourceName\":\"Janez Novak\",\"targetIban\":\"SI56044030255412331\",\"targetName\":\"Fliqa top up\",\"amount\":1.23,\"currency\":\"EUR\",\"country\":\"SI\",\"data\":[{\"key\":\"customer_id\",\"value\":\"0000-00-0000\"}],\"locale\":\"en\"}";
+
+        assertTrue(checkSignature("t=1698224457,v=bfdc348a0f12ba8c1c5da1e0af9b2a2ce2840f34a61cc77ef163c1a198cc3afa",
+                                  "0ddf43e8-43fa-46ce-8bb0-c6aab3c0b511",
+                                  null,
+                                  "https://my.server.url/webhook",
+                                  body));
+    }
+
+    @Test
+    public void maxAge() {
+        String header = "t=1691051724,v=3b47cc0de87b2324f14a9c415efe5768b80fc7a8125814ecde33f38f8155d72d";
+        Instant signed = Instant.ofEpochSecond(1691051724);
+
+        // within max age
+        assertTrue(WebHookUtils.checkSignature(header, "MySecret", null, "https://my.webhook.url/", response,
+                                               WebHookUtils.DEFAULT_MAX_AGE, signed.plusSeconds(60)));
+        // too old: possible replay
+        assertFalse(WebHookUtils.checkSignature(header, "MySecret", null, "https://my.webhook.url/", response,
+                                                WebHookUtils.DEFAULT_MAX_AGE, signed.plusSeconds(301)));
+        // from the future
+        assertFalse(WebHookUtils.checkSignature(header, "MySecret", null, "https://my.webhook.url/", response,
+                                                WebHookUtils.DEFAULT_MAX_AGE, signed.minusSeconds(301)));
+        // public variant with current time rejects an old signature
+        assertFalse(WebHookUtils.checkSignature(header, "MySecret", null, "https://my.webhook.url/", response,
+                                                WebHookUtils.DEFAULT_MAX_AGE));
+    }
 }

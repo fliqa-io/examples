@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>Fliqa</name>
-    <description>Fliqa implementation exampes</description>
+    <description>Fliqa implementation examples</description>
     <url>https://documentation.fliqa.io</url>
     <inceptionYear>2023</inceptionYear>
 
@@ -23,9 +23,9 @@
     </licenses>
 
     <scm>
-        <url>https://github.com/Zandero/mail</url>
-        <connection>scm:git:git://github.com/Zandero/mail.git</connection>
-        <developerConnection>scm:git:git@github.com/Zandero/mail.git</developerConnection>
+        <url>https://github.com/fliqa-io/examples</url>
+        <connection>scm:git:git://github.com/fliqa-io/examples.git</connection>
+        <developerConnection>scm:git:git@github.com:fliqa-io/examples.git</developerConnection>
     </scm>
 
     <developers>
@@ -46,7 +46,7 @@
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
 
-        <version.junit>[5.1,)</version.junit>
+        <version.junit>5.11.4</version.junit>
     </properties>
 
     <dependencies>
@@ -72,6 +72,11 @@
                     <source>${maven.compiler.source}</source>
                     <target>${maven.compiler.target}</target>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
             </plugin>
         </plugins>
     </build>
